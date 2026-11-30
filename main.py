@@ -21,11 +21,11 @@ MERCHANT_STEP = 10
 
 # Базові шанси рідкості (сума = 100%)
 BASE_CHANCES = {
-    "Common": 60,
+    "Common": 59,
     "Uncommon": 25,
     "Rare": 10,
     "Epic": 4,
-    "Legendary": 1,
+    "Legendary": 2,
 }
 
 # Вплив удачі на кожну рідкість
@@ -46,8 +46,8 @@ RARITY_ORDER = ["Common", "Uncommon", "Rare", "Epic", "Legendary"]
 loot_table = {
     "Common": [
         {"name": "Старий камінь", "price": 5},
-        {"name": "Іржавий цвях", "price": 5},
         {"name": "Суха гілка", "price": 5},
+        {"name": "Іржавий цвях", "price": 6},
         {"name": "Тріснута мушля", "price": 6},
         {"name": "Потьмяніла монета", "price": 7},
         {"name": "Порожня пляшка", "price": 7},
@@ -202,7 +202,7 @@ def open_chest():
 
     weights, _ = get_current_chances()
 
-    print("\n🔓 Відкриваємо безкоштовну скриню...")
+    print("\n🔓 Відкриваємо безоплатну скриню...")
     time.sleep(0.3)
     print("...")
     time.sleep(0.3)
