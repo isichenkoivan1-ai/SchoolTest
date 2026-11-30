@@ -1,14 +1,42 @@
+
 import random
 import time
+import sys
 
-# ==============================
-#        LOOT HUNTER
-# ==============================
+# ==========================================
+#               LOOT HUNTER
+# ==========================================
 
 coins = 100
 luck = 0
 opened = 0
 inventory = []
+
+CHEST_COST = 25
+MAX_LUCK = 200
+LUCK_STEP = 20
+
+# Базові шанси рідкості
+BASE_CHANCES = {
+    "Common": 60,
+    "Uncommon": 25,
+    "Rare": 10,
+    "Epic": 4,
+    "Legendary": 1,
+}
+
+# Множники удачі для кожної рідкості
+LUCK_FACTORS = {
+    "Common": 250,
+    "Uncommon": 300,
+    "Rare": 150,
+    "Epic": 75,
+    "Legendary": 40,
+}
+
+# ==========================================
+#               LOOT TABLE
+# ==========================================
 
 loot_table = {
     "Common": [
@@ -23,6 +51,7 @@ loot_table = {
         {"name": "Сірий гриб", "price": 9},
         {"name": "Стара кістка", "price": 9},
     ],
+
     "Uncommon": [
         {"name": "Срібний перстень", "price": 20},
         {"name": "Мідний амулет", "price": 18},
@@ -35,6 +64,7 @@ loot_table = {
         {"name": "Бурштинова намистина", "price": 23},
         {"name": "Срібний ґудзик", "price": 20},
     ],
+
     "Rare": [
         {"name": "Кристал", "price": 75},
         {"name": "Сапфір", "price": 80},
@@ -47,6 +77,7 @@ loot_table = {
         {"name": "Кинджал тіней", "price": 98},
         {"name": "Серце голема", "price": 100},
     ],
+
     "Epic": [
         {"name": "Магічний меч", "price": 250},
         {"name": "Посох блискавки", "price": 280},
@@ -59,6 +90,7 @@ loot_table = {
         {"name": "Кристал душі", "price": 260},
         {"name": "Королівський скіпетр", "price": 310},
     ],
+
     "Legendary": [
         {"name": "Корона дракона", "price": 1000},
         {"name": "Меч вічного полум'я", "price": 1200},
@@ -73,7 +105,13 @@ loot_table = {
     ],
 }
 
-colors = {
+# ==========================================
+#                COLORS
+# ==========================================
+
+COLORS_ENABLED = sys.stdout.isatty()
+
+COLORS = {
     "Common": "\033[37m",
     "Uncommon": "\033[32m",
     "Rare": "\033[34m",
@@ -84,10 +122,61 @@ colors = {
 RESET = "\033[0m"
 
 
+def color_text(text, rarity=None):
+    if not COLORS_ENABLED:
+        return str(text)
+
+    color = COLORS.get(rarity, "")
+    return f"{color}{text}{RESET}"
+
+
+# ==========================================
+#                UTILITIES
+# ==========================================
+
+def pause():
+    try:
+        input("\nНатисни Enter, щоб продовжити...")
+    except (EOFError, KeyboardInterrupt):
+        pass
+
+
+def get_luck_multiplier(rarity):
+    """Повертає множник удачі для конкретної рідкості."""
+    factor = LUCK_FACTORS[rarity]
+
+    if rarity == "Common":
+        return max(0.15, 1 - luck / factor)
+
+    return 1 + luck / factor
+
+
+def get_current_chances():
+    """Обчислює реальні шанси кожної рідкості у відсотках."""
+    weights = {}
+
+    for rarity, base_chance in BASE_CHANCES.items():
+        multiplier = get_luck_multiplier(rarity)
+        weights[rarity] = base_chance * multiplier
+
+    total_weight = sum(weights.values())
+
+    percentages = {
+        rarity: (weight / total_weight) * 100
+        for rarity, weight in weights.items()
+    }
+
+    return weights, percentages
+
+
+# ==========================================
+#                UI
+# ==========================================
+
 def title():
-    print("\n" + "=" * 35)
-    print("         🎲 LOOT HUNTER")
-    print("=" * 35)
+    print("\n" + "=" * 42)
+    print("             🎲 LOOT HUNTER")
+    print("=" * 42)
 
 
 def show_stats():
@@ -97,135 +186,196 @@ def show_stats():
     print(f"🎒 Предметів у сумці: {len(inventory)}")
 
 
+# ==========================================
+#              OPEN CHEST
+# ==========================================
+
 def open_chest():
     global coins, opened
 
-    cost = 25
-
-    if coins < cost:
+    if coins < CHEST_COST:
         print("\n❌ Недостатньо монет!")
         return
 
-    coins -= cost
+    # Оплата скрині
+    coins -= CHEST_COST
     opened += 1
 
-    # Удача підвищує шанси рідкісних предметів
-    weights = []
-
-    for item in loot_table:
-        chance = item["chance"]
-
-        if item["rarity"] == "Common":
-            chance = max(5, chance - luck * 0.3)
-        else:
-            chance = chance * (1 + luck / 100)
-
-        weights.append(chance)
-
-    item = random.choices(loot_table, weights=weights, k=1)[0]
-
-    color = colors[item["rarity"]]
+    weights, _ = get_current_chances()
 
     print("\n🔓 Відкриваємо скриню...")
-    time.sleep(0.7)
+    time.sleep(0.5)
     print("...")
     time.sleep(0.5)
 
-    print(f"\n{color}✨ ТИ ОТРИМАВ: {item['name']}!{RESET}")
-    print(f"Рідкість: {color}{item['rarity']}{RESET}")
-    print(f"Вартість: {item['price']} монет")
+    # Визначаємо рідкість
+    rarity = random.choices(
+        list(weights.keys()),
+        weights=list(weights.values()),
+        k=1
+    )[0]
 
-    inventory.append(item)
+    # Випадковий предмет відповідної рідкості
+    item = random.choice(loot_table[rarity])
 
+    # Створюємо копію предмета, додаючи рідкість
+    obtained_item = {
+        "name": item["name"],
+        "price": item["price"],
+        "rarity": rarity,
+    }
+
+    inventory.append(obtained_item)
+
+    print("\n✨ ТИ ОТРИМАВ:")
+    print(color_text(f"🎁 {item['name']}", rarity))
+    print(f"🏷️ Рідкість: {color_text(rarity, rarity)}")
+    print(f"💵 Вартість: {item['price']} монет")
+
+
+# ==========================================
+#              INVENTORY
+# ==========================================
 
 def show_inventory():
     if not inventory:
         print("\n🎒 Інвентар порожній.")
         return
 
-    print("\n========== ІНВЕНТАР ==========")
+    print("\n" + "=" * 42)
+    print("                 🎒 ІНВЕНТАР")
+    print("=" * 42)
 
     for i, item in enumerate(inventory, 1):
-        color = colors[item["rarity"]]
+        rarity = item["rarity"]
+
+        name = color_text(item["name"], rarity)
+        rarity_text = color_text(rarity, rarity)
+
         print(
-            f"{i}. {color}{item['name']}{RESET} "
-            f"[{item['rarity']}] - {item['price']} монет"
+            f"{i:>3}. {name} | "
+            f"{rarity_text} | "
+            f"💰 {item['price']}"
         )
 
-    print("==============================")
+    total_value = sum(item["price"] for item in inventory)
 
+    print("-" * 42)
+    print(f"📦 Предметів: {len(inventory)}")
+    print(f"💰 Загальна вартість: {total_value}")
+
+
+# ==========================================
+#              SELL ITEMS
+# ==========================================
 
 def sell_items():
     global coins
 
     if not inventory:
-        print("\nНемає предметів для продажу.")
+        print("\n🎒 Немає предметів для продажу.")
         return
 
     total = sum(item["price"] for item in inventory)
+    count = len(inventory)
 
-    print(f"\n🛒 Ти продав {len(inventory)} предметів!")
+    print(f"\n🛒 Продано предметів: {count}")
     print(f"💰 Отримано: {total} монет")
 
     coins += total
     inventory.clear()
 
+    print(f"💵 Тепер у тебе {coins} монет.")
+
+
+# ==========================================
+#              LUCK UPGRADE
+# ==========================================
 
 def upgrade_luck():
     global coins, luck
 
+    if luck >= MAX_LUCK:
+        print("\n✨ Удача вже максимальна!")
+        return
+
+    # Наступне покращення не може перевищити максимум
+    upgrade_amount = min(LUCK_STEP, MAX_LUCK - luck)
     cost = 150 + luck * 2
 
-    print(f"\n🍀 Покращення удачі")
+    print("\n🍀 ПОКРАЩЕННЯ УДАЧІ")
+    print("-" * 30)
     print(f"Поточна удача: {luck}%")
+    print(f"Покращення: +{upgrade_amount}%")
+    print(f"Нова удача: {luck + upgrade_amount}%")
     print(f"Ціна: {cost} монет")
 
-    if luck >= 200:
-        print("✨ Удача вже максимальна!")
-        return
-
     if coins < cost:
-        print("❌ Недостатньо монет!")
+        print("\n❌ Недостатньо монет!")
         return
 
-    answer = input("Купити покращення? (y/n): ").lower()
+    answer = input("\nКупити покращення? (y/n): ").strip().lower()
 
-    if answer == "y":
+    if answer in ("y", "yes", "т", "так"):
         coins -= cost
-        luck += 20
-        print("✨ Удачу збільшено на 20%!")
+        luck += upgrade_amount
 
+        print(f"\n✨ Удачу збільшено до {luck}%!")
+    else:
+        print("\nПокращення скасовано.")
+
+
+# ==========================================
+#              DROP CHANCES
+# ==========================================
 
 def show_odds():
-    print("\n========== ШАНСИ ЛУТУ ==========")
+    _, percentages = get_current_chances()
 
-    for item in loot_table:
-        chance = item["chance"]
+    print("\n" + "=" * 42)
+    print("             📊 ШАНСИ ЛУТУ")
+    print("=" * 42)
 
-        if item["rarity"] == "Common":
-            chance = max(5, chance - luck * 0.3)
-        else:
-            chance *= (1 + luck / 100)
+    for rarity, percentage in percentages.items():
+        color = COLORS.get(rarity, "")
 
-        print(f"{item['rarity']:10} | {item['name']}")
+        bar_length = round(percentage / 2)
+        bar = "█" * bar_length
 
-    print(f"\n🍀 Твій бонус удачі: +{luck}%")
-    print("===============================")
+        print(
+            f"{color}{rarity:<10}{RESET} "
+            f"{percentage:>6.2f}%  {bar}"
+        )
 
+    print("-" * 42)
+    print(f"🍀 Твій бонус удачі: +{luck}%")
+    print(f"🎁 Ціна скрині: {CHEST_COST} монет")
+    print("=" * 42)
+
+
+# ==========================================
+#              MAIN MENU
+# ==========================================
 
 def main():
+    global coins
+
     while True:
         title()
         show_stats()
 
-        print("\n[1] 🔓 Відкрити скриню (25 монет)")
+        print("\n[1] 🔓 Відкрити скриню")
         print("[2] 🎒 Інвентар")
         print("[3] 🛒 Продати всі предмети")
         print("[4] 🍀 Покращити удачу")
-        print("[5] 📊 Рідкості")
+        print("[5] 📊 Шанси луту")
         print("[0] 🚪 Вийти")
 
-        choice = input("\nТвій вибір: ")
+        try:
+            choice = input("\nТвій вибір: ").strip()
+        except (EOFError, KeyboardInterrupt):
+            print("\n\n👋 Гру завершено.")
+            break
 
         if choice == "1":
             open_chest()
@@ -244,13 +394,23 @@ def main():
 
         elif choice == "0":
             print("\n👋 Дякую за гру в Loot Hunter!")
+            print(f"📦 Відкрито скринь: {opened}")
+            print(f"💰 Залишилося монет: {coins}")
+            print(f"🍀 Удача: {luck}%")
             break
 
         else:
             print("\n❌ Невідомий пункт меню.")
 
-        input("\nНатисни Enter, щоб продовжити...")
+        pause()
 
+
+# ==========================================
+#              START
+# ==========================================
 
 if __name__ == "__main__":
-    main()
+    try:
+        main()
+    except KeyboardInterrupt:
+        print("\n\n👋 Гру перервано.")
